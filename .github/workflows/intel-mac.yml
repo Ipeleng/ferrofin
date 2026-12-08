@@ -1,0 +1,33 @@
+# Intel Mac build of Ferrofin for a test on an Intel MacBook (media-stack, owner Q151 A / Q152 B).
+# Builds the upstream release tag unchanged; started by hand only.
+name: Intel Mac build
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: "upstream tag", default: "v1.5.3" }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: macos-15-intel
+    env:
+      FERROFIN_GIT_DESCRIBE: ${{ inputs.ref }}
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: mangoleaf/ferrofin, ref: "${{ inputs.ref }}", persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@master
+        with: { toolchain: "1.99.1", targets: x86_64-apple-darwin }
+      - name: Build (release)
+        run: |
+          start=$(date +%s)
+          cargo build --locked --release -p ferrofin-server --target x86_64-apple-darwin
+          echo "build seconds: $(( $(date +%s) - start ))"
+      - name: Pack
+        run: |
+          mkdir out && cp target/x86_64-apple-darwin/release/ferrofin-server out/
+          file out/ferrofin-server; ls -l out/ferrofin-server; otool -L out/ferrofin-server
+          tar -C out -czf ferrofin-${{ inputs.ref }}-x86_64-apple-darwin.tar.gz ferrofin-server
+          shasum -a 256 ferrofin-*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with: { name: ferrofin-x86_64-apple-darwin, path: "ferrofin-*.tar.gz" }
